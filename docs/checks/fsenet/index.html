@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner · Сравнение фильтров</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#141824;background:#f4f6fb;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,93%);margin:0 auto;padding:clamp(20px,5vh,68px) 0;display:grid;grid-template-columns: minmax(0,1fr) minmax(360px,1.15fr);align-items:center;gap:6%}
+header{display:flex;align-items:center;gap:10px;font-weight:700;font-size:21px}
+header small{margin-left:auto;font-size:13px;font-weight:500;letter-spacing:.03em;color:#626979}
+h1{font-size:clamp(34px,4.2vw,58px);line-height:1.04;letter-spacing:-.05em;margin:40px 0 16px}
+p{color:#535d72;margin:12px 0 20px}
+a{color:#254dff;text-decoration-thickness:1px;text-underline-offset:3px}
+nav{display:flex;gap:6px;flex-wrap:wrap;font-size:14px}
+nav a{margin-right:12px}
+#toggle{display:flex;padding:5px;border-radius:17px;background:#e4e9f4}
+button{flex:1;cursor:pointer;background:transparent;color:inherit;font:600 15px system-ui;border:none;border-radius:13px;padding:13px 4px}
+button[aria-pressed=true]{background:white;box-shadow:0 2px 6px #00134918;color:#2146ed}
+figure{margin:0}
+figcaption{display:flex;justify-content:space-between;font-size:14px;font-weight:650;margin-bottom:10px}
+figcaption span:last-child{color:#2349ff}
+#page{--at:50%;aspect-ratio:868/1332;width:100%;position:relative;overflow:hidden;box-shadow:0 12px 40px #18264a20;background:white}
+img{position:absolute;width:124.424%;height:auto;left:-12.212%;top:-24.925%;display:block}
+#left{clip-path:inset(0 calc(9.815% + (100% - var(--at)) * .8037) 0 0)}
+#divider{position:absolute;top:0;bottom:0;left:var(--at);width:2px;background:#254dff;transform:translateX(-1px)}
+#divider:after{position:absolute;content:'‹  ›';display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:white;background:#254dff;top:50%;transform:translate(-48%,-50%);white-space:pre;font:bold 24px/1 system-ui;box-shadow:0 3px 14px #1434ae50}
+input{cursor:ew-resize;opacity:0;width:calc(100% + 16px);height:100%;position:absolute;inset:0 auto auto -8px;margin:0;touch-action:pan-y}
+#page:focus-within{outline:3px solid #254dff;outline-offset:4px}
+#stats{background:#fff;margin:20px 0;padding:19px;border-radius:18px}
+#stats b{font-size:29px;display:block;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#stats span{color:#2146ed}
+#stats small{color:#535d72;display:block;margin-top:8px}
+#hint{font-size:14px;min-height:4.5em}
+@media(min-width:761px){figure{width:min(100%,55vh);justify-self:center}}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:18px;max-width:480px}section{display:contents}header{order:0}h1{order:1;margin:4px 0 0}section>p:first-of-type{order:2;margin:0}#toggle{order:3}figure{order:4}#stats{order:5;margin:0}#hint{order:6;margin:0;min-height:auto}nav{order:7}}
+</style>
+<main>
+<section>
+<header><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#254dff"/><path d="M9 14V9H14M22 9H27V14M27 22V27H22M14 27H9V22M8 18H28" fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>Scanner<small>1.2 · Android 17</small></header>
+<h1>Как меняется<br>тень на листе</h1>
+<p>Выберите, с чем сравнить FSENet. Перетащите синюю линию и посмотрите на левое поле, иллюстрацию и красную пометку.</p>
+<div id="toggle" role="group" aria-label="Слева">
+<button aria-pressed="true" data-mode="original">Без фильтра</button>
+<button aria-pressed="false" data-mode="paper">Бумага</button>
+</div>
+<div id="stats">Разброс яркости полей
+<b><output id="score">21,0</output> &nbsp;·&nbsp; <span>2,7</span></b>
+<small>Стандартное отклонение яркости на 20 участках одного снимка. Чем меньше число, тем ровнее фон.</small></div>
+<p id="hint" aria-live="polite">FSENet осветляет затемнённую часть листа. Контуры букв и рисунков берутся из исходной фотографии.</p>
+<nav><a href="filter.png">Выбор фильтра</a><a href="pdf.png">Просмотр PDF</a><a href="https://github.com/fabio-sim/DocShadow-ONNX-TensorRT/blob/main/assets/sample.jpg">Источник фото</a></nav>
+</section>
+<figure>
+<figcaption><span id="label">Без фильтра</span><span>Убрать тени · FSENet</span></figcaption>
+<div id="page">
+<img src="fsenet.png" alt="Страница после удаления тени">
+<img id="left" src="original.png" alt="Страница без фильтра">
+<div id="divider"></div>
+<input type="range" min="0" max="100" value="50" aria-label="Положение разделителя">
+</div>
+</figure>
+</main>
+<script>
+const find = id => document.getElementById(id);
+const buttons = document.querySelectorAll('button');
+buttons.forEach(button => button.onclick = () => {
+    buttons.forEach(b => b.setAttribute('aria-pressed', b === button));
+    const paper = button.dataset.mode === 'paper';
+    find('left').src = button.dataset.mode + '.png';
+    find('left').alt = find('label').textContent = button.textContent;
+    find('score').textContent = paper ? '2,1' : '21,0';
+    find('hint').textContent = paper
+        ? 'На этой странице «Бумага» даёт чуть более однородный фон. FSENet меньше высветляет иллюстрацию и сохраняет красный цвет пометки.'
+        : 'FSENet осветляет затемнённую часть листа. Контуры букв и рисунков берутся из исходной фотографии.';
+});
+document.querySelector('input').oninput = e => find('page').style.setProperty('--at', e.target.value + '%');
+</script>
+</html>

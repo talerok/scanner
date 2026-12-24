@@ -1,0 +1,121 @@
+package dev.scanner.engine
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.util.Log
+import dev.scanner.api.*
+import dev.scanner.core.*
+import dev.scanner.imaging.*
+import java.io.File
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+fun interface DocumentDewarper {
+    fun detect(photo: Bitmap): Mesh?
+}
+
+private class MeshContour(private val mesh: Mesh) : Contour {
+    override val corners = mesh.corners
+
+    override fun boundary(quad: Quad) = mesh.adjusted(quad)?.boundary()
+}
+
+class ScanEngine(private val model: DocumentDewarper, shadows: ShadowEstimator) : ImageProcessor {
+    private val correction = ShadowCorrection(shadows)
+
+    override fun analyze(source: File, grid: File): Boolean {
+        val preview = decode(source, 1200)
+        val mesh =
+            try {
+                model.detect(preview)?.let { mesh ->
+                    val w = preview.width
+                    val h = preview.height
+                    val pixels = IntArray(w * h)
+                    preview.getPixels(pixels, 0, w, 0, 0, w, h)
+                    PaperEdges(w, h, pixels).refine(mesh)
+                }
+            } catch (e: Exception) {
+                Log.w("Scanner", "UVDoc unavailable", e)
+                null
+            } catch (e: LinkageError) {
+                Log.w("Scanner", "Native runtime unavailable", e)
+                null
+            } finally {
+                preview.recycle()
+            } ?: return false
+        GridCache.write(grid, mesh)
+        return true
+    }
+
+    override fun original(source: File, grid: File) =
+        CropSource(decode(source, 1600), GridCache.read(grid)?.let(::MeshContour))
+
+    private fun recover(source: File, grid: File): Mesh? {
+        GridCache.read(grid)?.let {
+            return it
+        }
+        return if (analyze(source, grid)) GridCache.read(grid) else null
+    }
+
+    override fun render(source: File, grid: File, page: Page, limit: Int): Bitmap {
+        val mesh =
+            when (val crop = page.crop) {
+                Crop.Auto -> recover(source, grid) ?: Quad.Full.perspective()
+                Crop.Full -> Quad.Full.perspective()
+                is Crop.Manual ->
+                    if (crop.preserveCurves) {
+                        recover(source, grid)?.adjusted(crop.quad) ?: crop.quad.perspective()
+                    } else crop.quad.perspective()
+            }
+        val exposure =
+            if (page.filter == Filter.SHADOW) correction.estimate(source, grid, page, mesh)
+            else null
+        val photo = decode(source, limit)
+        val w = photo.width
+        val h = photo.height
+        val pixels = IntArray(w * h)
+        photo.getPixels(pixels, 0, w, 0, 0, w, h)
+        photo.recycle()
+        val (width, height) = mesh.size(w, h)
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Raster(pixels, w, h).render(mesh, page.filter, exposure) { y, row ->
+            result.setPixels(row, 0, width, 0, y, width, 1)
+        }
+        if (page.turns == 0) return result
+        val rotation = Matrix().apply { setRotate(page.turns * 90f) }
+        return Bitmap.createBitmap(result, 0, 0, width, height, rotation, false).also {
+            result.recycle()
+        }
+    }
+
+    companion object {
+        fun decode(source: File, limit: Int): Bitmap =
+            try {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(source)) { decoder, info, _ ->
+                        val w = info.size.width
+                        val h = info.size.height
+                        if (minOf(w, h) < 2 || maxOf(w, h) > 65535) throw ScanFailure.BadImage()
+                        val scale =
+                            minOf(1.0, limit.toDouble() / maxOf(w, h), sqrt(8_000_000.0 / w / h))
+                        decoder.setTargetSize(
+                            maxOf(2, (w * scale).roundToInt()),
+                            maxOf(2, (h * scale).roundToInt()),
+                        )
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        decoder.isMutableRequired = true
+                        decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                    }
+                    .also { bitmap ->
+                        if (bitmap.hasAlpha())
+                            Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+                    }
+            } catch (e: ImageDecoder.DecodeException) {
+                throw ScanFailure.BadImage(e)
+            }
+    }
+}

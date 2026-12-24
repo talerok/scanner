@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Scanner" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F6F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#254DFF</item>
+    </style>
+</resources>
