@@ -1,8 +1,7 @@
 package dev.scanner.feature.capture
 
-import dev.scanner.core.Point
-import dev.scanner.core.Quad
-import kotlin.math.abs
+import dev.scanner.core.*
+import kotlin.math.*
 
 enum class Guidance {
     DARK,
@@ -13,105 +12,143 @@ enum class Guidance {
     READY,
 }
 
-data class FrameQuality(val guidance: Guidance, val outline: Quad? = null)
+data class FrameQuality(
+    val guidance: Guidance,
+    val outline: Quad? = null,
+    val current: Boolean = false,
+)
 
-/** Fast luminance-only preflight. The final crop is always estimated from the still image. */
+/** Tracking never waits for the auto-shutter. Brief misses keep the overlay but disarm capture. */
 class FrameInspector {
-    private var previous: IntArray? = null
-    private var stableSince: Long? = null
-    private var lastTime = 0L
+    private var previous: ByteArray? = null
+    private var lastTime = -1L
+    private var lastSeen = -1L
+    private var tracked: Quad? = null
+    private val filter = OneEuroOutline()
+    private var anchor: Quad? = null
+    private var stableSince = 0L
 
-    fun inspect(luma: IntArray, timestampMs: Long): FrameQuality {
-        require(luma.size == SIDE * SIDE)
-        val old = previous
-        previous = luma
-        var center = 0
-        var clipped = 0
-        var border = 0
-        var contrast = 0
-        var motion = 0
-        for (i in luma.indices) {
-            val x = i % SIDE
-            val y = i / SIDE
-            val value = luma[i]
-            if (x in 16..79 && y in 16..79) {
-                center += value
-                if (value >= 250) clipped++
-                if (abs(value - luma[i - 1]) > 45 || abs(value - luma[i - SIDE]) > 45) contrast++
-            }
-            if (x == 0 || y == 0 || x == SIDE - 1 || y == SIDE - 1) border += value
-            if (old != null) motion += abs(value - old[i])
-        }
-        val paper = center / 4096
-        val outside = border / (4 * SIDE - 4)
-        val outline = if (paper - outside >= 32) outline(luma, (paper + outside) / 2) else null
-        if (old == null || timestampMs - lastTime !in 0..500 || motion > luma.size * 5)
-            stableSince = null
-        lastTime = timestampMs
-        val issue =
-            when {
-                paper < 85 -> Guidance.DARK
-                clipped > 2750 -> Guidance.GLARE
-                outline == null -> Guidance.FRAME
-                contrast < 110 -> Guidance.FOCUS
-                else -> null
-            }
-        if (issue != null) {
-            stableSince = null
-            return FrameQuality(issue, outline)
-        }
-        val since = stableSince ?: timestampMs.also { stableSince = it }
-        return FrameQuality(
-            if (timestampMs - since >= 1200) Guidance.READY else Guidance.HOLD,
-            outline,
-        )
+    /** A recent observation can seed an edge search, but cannot renew itself after a miss. */
+    internal fun recentOutline(timestampMs: Long): Quad? = tracked?.takeIf {
+        timestampMs - lastSeen in 0..MAX_MISS_MS
     }
 
-    private fun outline(pixels: IntArray, threshold: Int): Quad? {
-        var minSum = Int.MAX_VALUE
-        var maxSum = Int.MIN_VALUE
-        var minDiff = Int.MAX_VALUE
-        var maxDiff = Int.MIN_VALUE
-        var a = Point(0f, 0f)
-        var b = a
-        var c = a
-        var d = a
-        var count = 0
-        for (y in 1 until SIDE - 1) for (x in 1 until SIDE - 1) {
-            val i = y * SIDE + x
-            if (
-                pixels[i] < threshold ||
-                    pixels[i + 1] < threshold ||
-                    pixels[i - 1] < threshold ||
-                    pixels[i - SIDE] < threshold ||
-                    pixels[i + SIDE] < threshold
-            )
-                continue
-            if (x == 1 || y == 1 || x == SIDE - 2 || y == SIDE - 2) return null
-            count++
-            fun point() = Point(x / (SIDE - 1f), y / (SIDE - 1f))
-            if (x + y < minSum) {
-                minSum = x + y
-                a = point()
-            }
-            if (x + y > maxSum) {
-                maxSum = x + y
-                c = point()
-            }
-            if (x - y > maxDiff) {
-                maxDiff = x - y
-                b = point()
-            }
-            if (x - y < minDiff) {
-                minDiff = x - y
-                d = point()
-            }
+    fun inspect(luma: ByteArray, timestampMs: Long, detection: PageBoundary?): FrameQuality {
+        require(luma.size == SIDE * SIDE)
+        if (timestampMs - lastTime !in 0..500) {
+            previous = null
+            tracked = null
+            anchor = null
         }
-        if (count < SIDE * SIDE / 5) return null
-        return Quad(a, b, c, d).takeIf { it.valid && c.x - a.x > .42f && c.y - a.y > .42f }
+        lastTime = timestampMs
+        val old = previous
+        previous = luma
+        val raw = detection?.quad
+        val prior = tracked
+        val displacement = if (raw != null && prior != null) raw.distanceTo(prior) else 1f
+        val outline =
+            when {
+                raw == null -> recentOutline(timestampMs)
+                prior == null || displacement >= .065f || timestampMs - lastSeen > MAX_MISS_MS ->
+                    filter.reset(raw)
+                else -> filter.update(prior, raw, timestampMs - lastSeen)
+            }
+        if (raw != null) lastSeen = timestampMs
+        tracked = outline
+
+        // Compare local average brightness, not individual glyph pixels. A two-pixel shift
+        // can invert many samples of black text even when the page barely moves.
+        val tileDifferences = IntArray(16 * 16)
+        var brightness = 0
+        var clipped = 0
+        var contrast = 0
+        var samples = 0
+        // Judge the document itself, even when it is off-centre.
+        val points = (outline ?: Quad.Full).corners
+        val left = (points.minOf { it.x } * SIDE).toInt().coerceIn(1, SIDE - 1)
+        val right = (points.maxOf { it.x } * SIDE).toInt().coerceIn(left + 1, SIDE)
+        val top = (points.minOf { it.y } * SIDE).toInt().coerceIn(1, SIDE - 1)
+        val bottom = (points.maxOf { it.y } * SIDE).toInt().coerceIn(top + 1, SIDE)
+        for (y in top until bottom step 2) for (x in left until right step 2) {
+            val i = y * SIDE + x
+            val v = luma[i].toInt() and 255
+            brightness += v
+            if (v >= 250) clipped++
+            if (
+                abs(v - (luma[i - 1].toInt() and 255)) > 28 ||
+                    abs(v - (luma[i - SIDE].toInt() and 255)) > 28
+            )
+                contrast++
+            if (old != null) tileDifferences[(y / 16) * 16 + x / 16] += v - (old[i].toInt() and 255)
+            samples++
+        }
+        val issue =
+            when {
+                brightness < samples * 58 -> Guidance.DARK
+                clipped > samples * .82f && contrast < samples * .012f -> Guidance.GLARE
+                raw == null ||
+                    raw.corners.any { min(it.x, it.y) < .008f || max(it.x, it.y) > .992f } ->
+                    Guidance.FRAME
+                contrast < samples * .009f -> Guidance.FOCUS
+                else -> null
+            }
+        if (issue != null || outline == null) {
+            anchor = null
+            return FrameQuality(issue ?: Guidance.FRAME, outline, raw != null)
+        }
+        // Compare positions against the entire hold interval, not just adjacent frames.
+        // Small hand tremors are fine; steady panning and sudden changes reset the timer.
+        if (
+            anchor?.distanceTo(outline)?.let { it < .026f } != true ||
+                displacement > .05f ||
+                tileDifferences.sumOf { abs(it) } > samples * 17
+        ) {
+            anchor = outline
+            stableSince = timestampMs
+        }
+        val ready = timestampMs - stableSince >= 700
+        return FrameQuality(if (ready) Guidance.READY else Guidance.HOLD, outline, true)
     }
 
     companion object {
-        const val SIDE = 96
+        const val SIDE = 256
+        private const val MAX_MISS_MS = 320L
+    }
+}
+
+/** One Euro filter in viewport units. Fast movements raise the cutoff to reduce visual lag. */
+private class OneEuroOutline {
+    private val velocity = FloatArray(8)
+    private var lastRaw = Quad.Full
+
+    fun reset(raw: Quad): Quad {
+        velocity.fill(0f)
+        lastRaw = raw
+        return raw
+    }
+
+    fun update(previous: Quad, raw: Quad, elapsedMs: Long): Quad {
+        val dt = elapsedMs.coerceAtLeast(1) / 1000f
+        fun alpha(hz: Float): Float {
+            val r = 2f * PI.toFloat() * hz * dt
+            return r / (1f + r)
+        }
+        val smoothing = alpha(1f)
+        fun axis(i: Int, filtered: Float, old: Float, next: Float): Float {
+            velocity[i] += smoothing * ((next - old) / dt - velocity[i])
+            val cutoff = 1.05f + 10f * abs(velocity[i])
+            return filtered + alpha(cutoff) * (next - filtered)
+        }
+        fun point(i: Int, p: Point, old: Point, next: Point) =
+            Point(axis(i, p.x, old.x, next.x), axis(i + 1, p.y, old.y, next.y))
+        val result =
+            Quad(
+                point(0, previous.a, lastRaw.a, raw.a),
+                point(2, previous.b, lastRaw.b, raw.b),
+                point(4, previous.c, lastRaw.c, raw.c),
+                point(6, previous.d, lastRaw.d, raw.d),
+            )
+        lastRaw = raw
+        return if (result.valid) result else reset(raw)
     }
 }

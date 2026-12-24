@@ -24,7 +24,7 @@ fun interface PdfImages {
 }
 
 interface ImageProcessor {
-    fun analyze(source: File, grid: File): Boolean
+    fun analyze(source: File, grid: File, hint: CaptureHint? = null): Crop
 
     fun render(source: File, grid: File, page: Page, limit: Int): Bitmap
 

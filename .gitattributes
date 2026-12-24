@@ -1,4 +1,5 @@
 *.onnx binary
+*.ort binary
 *.onnx.data binary
 gradlew text eol=lf
 gradlew.bat text eol=crlf

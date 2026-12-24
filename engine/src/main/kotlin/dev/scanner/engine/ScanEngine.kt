@@ -25,31 +25,55 @@ private class MeshContour(private val mesh: Mesh) : Contour {
     override fun boundary(quad: Quad) = mesh.adjusted(quad)?.boundary()
 }
 
-class ScanEngine(private val model: DocumentDewarper, shadows: ShadowEstimator) : ImageProcessor {
+class ScanEngine(
+    private val model: DocumentDewarper,
+    private val detector: PageDetector,
+    shadows: ShadowEstimator,
+) : ImageProcessor {
     private val correction = ShadowCorrection(shadows)
 
-    override fun analyze(source: File, grid: File): Boolean {
+    override fun analyze(source: File, grid: File, hint: CaptureHint?): Crop {
         val preview = decode(source, 1200)
-        val mesh =
-            try {
-                model.detect(preview)?.let { mesh ->
-                    val w = preview.width
-                    val h = preview.height
-                    val pixels = IntArray(w * h)
-                    preview.getPixels(pixels, 0, w, 0, 0, w, h)
-                    PaperEdges(w, h, pixels).refine(mesh)
+        try {
+            val w = preview.width
+            val h = preview.height
+            val pixels = IntArray(w * h)
+            preview.getPixels(pixels, 0, w, 0, 0, w, h)
+            val luma =
+                ByteArray(pixels.size) { i ->
+                    val color = pixels[i]
+                    (((color shr 16 and 255) * 77 +
+                            (color shr 8 and 255) * 150 +
+                            (color and 255) * 29) shr 8)
+                        .toByte()
                 }
-            } catch (e: Exception) {
-                Log.w("Scanner", "UVDoc unavailable", e)
-                null
-            } catch (e: LinkageError) {
-                Log.w("Scanner", "Native runtime unavailable", e)
-                null
-            } finally {
-                preview.recycle()
-            } ?: return false
-        GridCache.write(grid, mesh)
-        return true
+            // CameraX may rotate or recrop between analysis and the actual exposure.
+            val matching = hint?.takeIf {
+                kotlin.math.abs(w.toFloat() / h / it.aspectRatio - 1f) < .04f
+            }
+            val boundary = detector.detect(PageFrame(luma, pixels, w, h), matching?.quad)
+            val mesh =
+                try {
+                    model.detect(preview)?.let { PaperEdges(w, h, pixels).refine(it) }
+                } catch (e: Exception) {
+                    Log.w("Scanner", "UVDoc unavailable", e)
+                    null
+                } catch (e: LinkageError) {
+                    Log.w("Scanner", "Native runtime unavailable", e)
+                    null
+                }
+            val choice = CropSelection(luma, w, h).choose(boundary, mesh)
+            // Preserve a separate curved alternative for manual review on flat pages.
+            if (
+                mesh != null &&
+                    choice != Crop.Full &&
+                    (choice !is Crop.Manual || mesh.corners.distanceTo(choice.quad) < .09f)
+            )
+                GridCache.write(grid, mesh)
+            return choice
+        } finally {
+            preview.recycle()
+        }
     }
 
     override fun original(source: File, grid: File) =
@@ -59,7 +83,11 @@ class ScanEngine(private val model: DocumentDewarper, shadows: ShadowEstimator) 
         GridCache.read(grid)?.let {
             return it
         }
-        return if (analyze(source, grid)) GridCache.read(grid) else null
+        return when (val choice = analyze(source, grid)) {
+            Crop.Auto -> GridCache.read(grid)
+            is Crop.Manual -> GridCache.read(grid) ?: choice.quad.perspective()
+            Crop.Full -> null
+        }
     }
 
     override fun render(source: File, grid: File, page: Page, limit: Int): Bitmap {

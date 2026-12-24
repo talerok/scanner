@@ -25,7 +25,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.scanner.core.CaptureHint
 import dev.scanner.core.Draft
+import dev.scanner.core.PageDetector
 import dev.scanner.ui.*
 import dev.scanner.ui.R
 import java.io.File
@@ -33,20 +35,22 @@ import java.util.concurrent.Executors
 
 @Composable
 fun CameraScreen(
+    detector: PageDetector,
     draft: Draft,
     preview: Bitmap?,
     back: () -> Unit,
     resume: () -> Unit,
     gallery: () -> Unit,
     message: (Int) -> Unit,
-    captured: (File) -> Unit,
+    captured: (File, CaptureHint?) -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val controller = remember {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS)
-            imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            // Reduce the gap between the last tracked frame and the actual exposure.
+            imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
         }
     }
     var ready by remember { mutableStateOf(false) }
@@ -55,14 +59,15 @@ fun CameraScreen(
     var taking by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
-    var quality by remember { mutableStateOf(FrameQuality(Guidance.FRAME)) }
+    var frame by remember { mutableStateOf(AnalyzedFrame()) }
+    val quality = frame.quality
     var auto by remember { mutableStateOf(false) }
     DisposableEffect(controller, owner) {
         val executor = Executors.newSingleThreadExecutor()
         controller.setImageAnalysisAnalyzer(
             executor,
-            FrameAnalyzer { result ->
-                context.mainExecutor.execute { if (active) quality = result }
+            FrameAnalyzer(detector) { result ->
+                context.mainExecutor.execute { if (active && !taking) frame = result }
             },
         )
         active = true
@@ -95,6 +100,7 @@ fun CameraScreen(
     }
     fun take() {
         if (!ready || taking || !active) return
+        val hint = frame.takeIf { it.fresh() }?.hint
         auto = false
         taking = true
         val file = File(context.cacheDir, "capture-${System.nanoTime()}.jpg")
@@ -105,7 +111,7 @@ fun CameraScreen(
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                     taking = false
-                    if (active) captured(file) else file.delete()
+                    if (active) captured(file, hint) else file.delete()
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -117,8 +123,8 @@ fun CameraScreen(
         )
     }
 
-    LaunchedEffect(quality.guidance, ready, auto) {
-        if (auto && ready && quality.guidance == Guidance.READY) take()
+    LaunchedEffect(frame.sampledAt, ready, auto) {
+        if (auto && ready && frame.fresh() && quality.guidance == Guidance.READY) take()
     }
     BackHandler { if (!taking) back() }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -171,14 +177,30 @@ fun CameraScreen(
                 if (ready && outline != null)
                     Canvas(Modifier.fillMaxSize()) {
                         val path = Path()
-                        outline.corners.forEachIndexed { index, p ->
-                            val x = p.x * size.width
-                            val y = p.y * size.height
-                            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        val viewPoints =
+                            frame.display?.takeIf { points ->
+                                points.all {
+                                    it.x in -2f..(size.width + 2f) &&
+                                        it.y in -2f..(size.height + 2f)
+                                }
+                            }
+                        val vertices =
+                            outline.corners.mapIndexed { i, point ->
+                                val screen = viewPoints?.get(i)
+                                Offset(
+                                    screen?.x ?: (point.x * size.width),
+                                    screen?.y ?: (point.y * size.height),
+                                )
+                            }
+                        vertices.forEachIndexed { index, p ->
+                            if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                         }
                         path.close()
-                        drawPath(path, Mint.copy(.08f))
-                        drawPath(path, Mint, style = Stroke(2.dp.toPx()))
+                        val tint = if (quality.current) Mint else Mint.copy(.55f)
+                        drawPath(path, tint.copy(alpha = .09f))
+                        drawPath(path, Color.Black.copy(.35f), style = Stroke(4.dp.toPx()))
+                        drawPath(path, tint, style = Stroke(2.dp.toPx()))
+                        vertices.forEach { drawCircle(tint, 5.dp.toPx(), it) }
                     }
                 else if (ready)
                     Canvas(Modifier.fillMaxSize().padding(24.dp, 38.dp)) {
@@ -186,14 +208,14 @@ fun CameraScreen(
                         for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
                             val origin = Offset(x, y)
                             drawLine(
-                                Mint,
+                                Color.White.copy(.65f),
                                 origin,
                                 origin + Offset(if (x == 0f) arm else -arm, 0f),
                                 4.dp.toPx(),
                                 StrokeCap.Round,
                             )
                             drawLine(
-                                Mint,
+                                Color.White.copy(.65f),
                                 origin,
                                 origin + Offset(0f, if (y == 0f) arm else -arm),
                                 4.dp.toPx(),

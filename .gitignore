@@ -7,3 +7,6 @@ local.properties
 *.jks
 *.keystore
 .DS_Store
+
+# Local scans may contain private documents.
+/*.pdf

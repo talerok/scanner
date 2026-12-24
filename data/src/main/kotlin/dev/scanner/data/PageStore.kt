@@ -21,10 +21,12 @@ internal class PageStore(
         val marker = withContext(io) { files.begin(row) }
         try {
             withContext(io) { files.copy(id, source) }
-            val detected = memory.withPermit {
-                withContext(cpu) { processor.analyze(files.source(id), files.grid(id)) }
+            val crop = memory.withPermit {
+                withContext(cpu) {
+                    processor.analyze(files.source(id), files.grid(id), source.hint)
+                }
             }
-            val page = Page(id, if (detected) Crop.Auto else Crop.Full)
+            val page = Page(id, crop)
             return drafts.commit(draft.append(page))
         } finally {
             // Cancellation can arrive after the SQL transaction committed.

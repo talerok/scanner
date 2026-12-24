@@ -11,6 +11,7 @@ import dev.scanner.core.Page
 import dev.scanner.core.PageId
 import dev.scanner.core.ScanFailure
 import dev.scanner.data.ScanStorage
+import dev.scanner.engine.DocQuadNet
 import dev.scanner.engine.FseNet
 import dev.scanner.engine.ScanEngine
 import java.io.File
@@ -29,7 +30,7 @@ class ShadowTest {
         val model = FseNet(app)
         var calls = 0
         val engine =
-            ScanEngine({ null }) { input ->
+            ScanEngine({ null }, DocQuadNet(app)) { input ->
                 calls++
                 model.restore(input)
             }
@@ -69,7 +70,7 @@ class ShadowTest {
     fun unavailableNetworkLeavesDraftEditableAndAllowsAnotherFilter() = runBlocking {
         val root = File(app.cacheDir, "shadow-failed-${System.nanoTime()}").apply { mkdirs() }
         try {
-            val engine = ScanEngine({ null }) { error("Unavailable") }
+            val engine = ScanEngine({ null }, DocQuadNet(app)) { error("Unavailable") }
             ScanStorage(app, root, engine).use { repo ->
                 val initial = repo.drafts.load()
                 val page = Page(PageId(), Crop.Full, Filter.SHADOW)

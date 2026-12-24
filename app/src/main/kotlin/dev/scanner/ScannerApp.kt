@@ -3,6 +3,7 @@ package dev.scanner
 import android.app.Application
 import android.content.Context
 import dev.scanner.data.ScanStorage
+import dev.scanner.engine.DocQuadNet
 import dev.scanner.engine.FseNet
 import dev.scanner.engine.ScanEngine
 import dev.scanner.engine.UvDoc
@@ -14,8 +15,13 @@ class ScannerApp : Application() {
 }
 
 class AppGraph(context: Context) {
+    val detector = DocQuadNet(context)
     private val scans =
-        ScanStorage(context, context.filesDir, ScanEngine(UvDoc(context), FseNet(context)))
+        ScanStorage(
+            context,
+            context.filesDir,
+            ScanEngine(UvDoc(context), detector, FseNet(context)),
+        )
     val pdf = scans::pdf
 
     fun editor() =

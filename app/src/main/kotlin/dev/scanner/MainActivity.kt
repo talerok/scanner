@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.scanner.core.Document
 import dev.scanner.core.ImageInput
+import dev.scanner.core.PageDetector
 import dev.scanner.feature.capture.CameraScreen
 import dev.scanner.feature.editor.Editor
 import dev.scanner.feature.editor.EditorViewModel
@@ -66,14 +67,19 @@ class MainActivity : ComponentActivity() {
                         secondaryContainer = Pale,
                     )
             ) {
-                Scanner(editor, library, graph.pdf)
+                Scanner(editor, library, graph.pdf, graph.detector)
             }
         }
     }
 }
 
 @Composable
-private fun Scanner(editor: EditorViewModel, library: LibraryViewModel, pdf: (Document) -> File) {
+private fun Scanner(
+    editor: EditorViewModel,
+    library: LibraryViewModel,
+    pdf: (Document) -> File,
+    detector: PageDetector,
+) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val edit by editor.state.collectAsStateWithLifecycle()
@@ -197,14 +203,15 @@ private fun Scanner(editor: EditorViewModel, library: LibraryViewModel, pdf: (Do
             when (val route = nav.current) {
                 Route.Camera ->
                     CameraScreen(
+                        detector,
                         edit.draft,
                         edit.preview,
                         nav::back,
                         nav::editor,
                         gallery,
                         { id -> library.message(id) },
-                    ) { file ->
-                        editor.import(listOf(ImageInput(file::inputStream))) { file.delete() }
+                    ) { file, hint ->
+                        editor.import(listOf(ImageInput(hint, file::inputStream))) { file.delete() }
                         nav.editor()
                     }
                 is Route.Viewer ->

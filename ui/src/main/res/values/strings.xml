@@ -30,9 +30,9 @@
     <string name="opening_camera">Включаем камеру</string>
     <string name="dark">Добавьте света</string>
     <string name="glare">Уменьшите блики</string>
-    <string name="frame">Оставьте поля вокруг листа</string>
+    <string name="frame">Покажите края листа</string>
     <string name="focus">Коснитесь текста для фокусировки</string>
-    <string name="hold">Держите телефон ровно</string>
+    <string name="hold">Лист найден</string>
     <string name="ready">Можно снимать</string>
     <string name="gallery">Выбрать снимки</string>
     <string name="shutter">Снять страницу</string>

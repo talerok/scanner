@@ -19,9 +19,7 @@ sealed class ScanFailure(cause: Throwable? = null) : Exception(cause) {
     class Export(cause: Throwable) : ScanFailure(cause)
 }
 
-fun interface ImageInput {
-    fun open(): InputStream
-}
+class ImageInput(val hint: CaptureHint? = null, val open: () -> InputStream)
 
 interface DraftRepository {
     suspend fun load(): Draft
