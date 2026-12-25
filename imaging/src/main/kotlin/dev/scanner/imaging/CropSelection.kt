@@ -3,12 +3,14 @@ package dev.scanner.imaging
 import dev.scanner.core.*
 import kotlin.math.*
 
-/** Use a projective crop for flat paper. UVDoc may otherwise bow straight text or trim margins. */
+/** Keep a projective crop for flat paper. Require visible edge evidence for nonlinear warps. */
 class CropSelection(private val luma: ByteArray, private val width: Int, private val height: Int) {
     fun choose(boundary: PageBoundary?, mesh: Mesh?): Crop {
         val quad = boundary?.quad
         val flat = quad?.let { Crop.Manual(it) } ?: Crop.Full
-        if (mesh == null || !mesh.plausible() || boundary?.straightSides == 4) return flat
+        // Without a usable mesh, a prediction with no measured sides can be a text block.
+        val confirmed = if (boundary?.straightSides == 0) Crop.Full else flat
+        if (mesh == null || !mesh.plausible()) return confirmed
         val partial =
             quad?.corners?.any { it.x == 0f || it.y == 0f || it.x == 1f || it.y == 1f } == true
         if (
@@ -17,7 +19,7 @@ class CropSelection(private val luma: ByteArray, private val width: Int, private
                 (mesh.corners.distanceTo(quad) > .09f ||
                     mesh.corners.area / quad.area !in .82f..1.24f)
         )
-            return flat
+            return confirmed
 
         // Require independent evidence along the sheet outline before using a curved mapping.
         val edges =
@@ -32,6 +34,9 @@ class CropSelection(private val luma: ByteArray, private val width: Int, private
         // Only replace the conservative partial crop when all four curved edges are visible.
         if (partial && supported.size < 4) return flat
         if (quad == null && supported.size < 3) return Crop.Full
+        // A straight fit to the middle of an edge can miss a curled corner. Require
+        // corroboration on the other sides before overriding four measured lines.
+        if (boundary?.straightSides == 4 && supported.size < 3) return flat
         if (supported.any { bow(it) > .010f }) return Crop.Auto
         return if (quad == null) Crop.Manual(mesh.corners) else flat
     }

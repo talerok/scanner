@@ -6,10 +6,10 @@ import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.scanner.core.*
 import dev.scanner.data.ScanStorage
+import dev.scanner.engine.ArbDr
 import dev.scanner.engine.DocQuadNet
 import dev.scanner.engine.FseNet
 import dev.scanner.engine.ScanEngine
-import dev.scanner.engine.UvDoc
 import java.io.File
 import kotlin.math.sin
 import kotlinx.coroutines.flow.first
@@ -30,7 +30,7 @@ class ScanTest {
     }
 
     private fun storage(root: File) =
-        ScanStorage(app, root, ScanEngine(UvDoc(app), DocQuadNet(app), FseNet(app)))
+        ScanStorage(app, root, ScanEngine(ArbDr(app), DocQuadNet(app), FseNet(app)))
 
     @Test
     fun failedExportKeepsOriginalAndDraft() = isolated { root ->
@@ -131,7 +131,7 @@ class ScanTest {
 
     @Test
     fun preservesTransparentSignatureAndSurvivesTruncatedGrid() = isolated { root ->
-        val engine = ScanEngine({ null }, DocQuadNet(app), FseNet(app))
+        val engine = ScanEngine({ null }, DocQuadNet(app), shadows = FseNet(app))
         ScanStorage(app, root, engine).use { repo ->
             val draft = repo.drafts.load()
             val page = Page(PageId(), Crop.Auto)

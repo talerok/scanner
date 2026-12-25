@@ -1,0 +1,16 @@
+ArbDR: Cascaded Robust Rectification for Arbitrary Document Images
+Copyright 2026 Chaoyun Wang, Quanxin Huang, I-Chao Shen, Takeo Igarashi,
+Nanning Zheng, Caigui Jiang. Apache License 2.0 (see LICENSE).
+https://github.com/chaoyunwang/ArbDR
+https://doi.org/10.1109/TMM.2026.3689432
+
+Original FP32 inference weights, unchanged:
+https://huggingface.co/Chao-Yun/ArbDR/tree/7dea00e09849d6c7e91c9e525c9e79b8319d7fdc/onnx
+Scanner implements the fast CPU pipeline from deploy/infer_onnx.py and
+deploy/geometry_np.py in Kotlin with normalized [0,1] coordinates,
+one refinement pass and validation before rendering.
+
+SHA-256
+1554c78b77d255fa2e1f2906b295f92fc4d98667ea927240ca143730398721ec  arbdr_cnet.onnx
+dfcec19e898859628c2eaea59cc6b4d8854f5038ee599a78de869851c2103cdd  arbdr_fnet.onnx
+9f18453c365465f45572d9506d551d1c5bedc0ff33731e8d0693be59ac647e18  arbdr_lnet.onnx

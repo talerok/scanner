@@ -1,12 +1,9 @@
 package dev.scanner.imaging
 
-import dev.scanner.core.*
+import dev.scanner.core.Point
 import kotlin.math.*
 
-/**
- * Measure residual background on the outside of an estimated sheet. A uniform inset in rectified
- * coordinates preserves straight lines across the whole page.
- */
+/** Detect residual desk along the predicted perimeter, before the single high-res resampling. */
 class PaperEdges(private val width: Int, private val height: Int, private val pixels: IntArray) {
     private fun luminance(point: Point): Int {
         val x = (point.x * (width - 1)).roundToInt().coerceIn(0, width - 1)
@@ -17,50 +14,77 @@ class PaperEdges(private val width: Int, private val height: Int, private val pi
             (pixel and 255) * 29) shr 8
     }
 
-    private fun inset(count: Int, at: (Int, Float) -> Point): Float {
-        val margins = mutableListOf<Int>()
-        for (i in 1 until count - 1) {
-            val paper = luminance(at(i, .029f))
-            val outside = luminance(at(i, 0f))
+    /**
+     * Sample between mesh nodes too. A short run needs a dark continuation outside the sheet, so an
+     * isolated pen stroke or printed line near a margin cannot move the edge.
+     */
+    private fun profile(count: Int, at: (Float, Float) -> Point): FloatArray {
+        val last = (count - 1) * 3
+        val margins = IntArray(last + 1)
+        val exterior = BooleanArray(last + 1)
+        for (i in 0..last) {
+            val t = i.toFloat() / last
+            val paper = luminance(at(t, .029f))
+            val outside = luminance(at(t, 0f))
             if (paper < 130 || paper - outside < 34) continue
             val threshold = (paper + outside) / 2
             val first =
                 (1..23).firstOrNull { step ->
-                    (step..step + 3).all { luminance(at(i, it * .001f)) > threshold }
-                }
-            if (first != null) margins.add(first)
+                    (step..step + 3).all { luminance(at(t, it * .001f)) > threshold }
+                } ?: continue
+            margins[i] = first
+            val beyond = at(t, -.008f)
+            exterior[i] =
+                beyond.x in 0f..1f &&
+                    beyond.y in 0f..1f &&
+                    luminance(beyond) < threshold &&
+                    luminance(at(t, -.004f)) < threshold
         }
-        if (margins.size < (count - 2) * .35f) return 0f
-        margins.sort()
-        return (margins[(margins.size * .90).toInt()] + 2) * .001f
+
+        // At the sensor boundary there may be no exterior pixels. Only a long strip
+        // justifies trimming there, and a uniform correction preserves line straightness.
+        val sustained = margins.filter { it > 0 }.sorted()
+        if (sustained.size >= last * .65f) {
+            val inset = (sustained[(sustained.size * .90).toInt()] + 2) * .001f
+            return FloatArray(count) { inset }
+        }
+        val offsets = FloatArray(count)
+        for (i in 1 until last) {
+            if (!(exterior[i - 1] && exterior[i] && exterior[i + 1])) continue
+            val median =
+                margins[i].coerceIn(
+                    min(margins[i - 1], margins[i + 1]),
+                    max(margins[i - 1], margins[i + 1]),
+                )
+            val inset = (median + 2) * .001f
+            // Cover the span between adjacent control points without moving the entire side.
+            offsets[i / 3] = max(offsets[i / 3], inset)
+            offsets[(i + 2) / 3] = max(offsets[(i + 2) / 3], inset)
+        }
+        return offsets
     }
 
     fun refine(mesh: Mesh): Mesh {
-        val lastX = mesh.columns - 1
-        val lastY = mesh.rows - 1
-        fun sample(x: Float, y: Float): Point {
-            val ix = x.toInt().coerceIn(0, lastX - 1)
-            val iy = y.toInt().coerceIn(0, lastY - 1)
-            return mix(
-                mix(mesh[ix, iy], mesh[ix + 1, iy], x - ix),
-                mix(mesh[ix, iy + 1], mesh[ix + 1, iy + 1], x - ix),
-                y - iy,
-            )
-        }
-        val left = inset(mesh.rows) { i, t -> sample(t * lastX, i.toFloat()) }
-        val right = inset(mesh.rows) { i, t -> sample((1 - t) * lastX, i.toFloat()) }
-        val top = inset(mesh.columns) { i, t -> sample(i.toFloat(), t * lastY) }
-        val bottom = inset(mesh.columns) { i, t -> sample(i.toFloat(), (1 - t) * lastY) }
-        if (left + top + right + bottom == 0f) return mesh
-        return Mesh.sample(mesh.columns, mesh.rows) { x, y ->
-                sample(
-                    (left + (1 - left - right) * x) * lastX,
-                    (top + (1 - top - bottom) * y) * lastY,
-                )
-            }
-            .takeIf(Mesh::plausible) ?: mesh
-    }
+        val left = profile(mesh.rows) { y, t -> mesh.at(t, y) }
+        val right = profile(mesh.rows) { y, t -> mesh.at(1 - t, y) }
+        val top = profile(mesh.columns) { x, t -> mesh.at(x, t) }
+        val bottom = profile(mesh.columns) { x, t -> mesh.at(x, 1 - t) }
+        if (listOf(left, right, top, bottom).all { side -> side.all { it == 0f } }) return mesh
 
-    private fun mix(a: Point, b: Point, t: Float) =
-        Point(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))
+        // Fade local adjustments into the margin. Interior nodes stay exactly in place.
+        fun position(t: Float, start: Float, end: Float) =
+            t + start * (1f - t / .08f).coerceAtLeast(0f) -
+                end * (1f - (1f - t) / .08f).coerceAtLeast(0f)
+        val nodes =
+            List(mesh.rows * mesh.columns) { i ->
+                val col = i % mesh.columns
+                val row = i / mesh.columns
+                val x = col.toFloat() / (mesh.columns - 1)
+                val y = row.toFloat() / (mesh.rows - 1)
+                val u = position(x, left[row], right[row])
+                val v = position(y, top[col], bottom[col])
+                if (x == u && y == v) mesh[col, row] else mesh.at(u, v)
+            }
+        return Mesh(mesh.columns, mesh.rows, nodes).takeIf(Mesh::plausible) ?: mesh
+    }
 }

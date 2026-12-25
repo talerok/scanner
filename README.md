@@ -4,6 +4,12 @@
 
 [Дизайн и интерактивный прототип](docs/design/README.md) · [Проверка на Android 17](docs/checks/README.md) · [Архитектура и ограничения](docs/architecture.md)
 
+## Выпрямление листов в версии 1.6.1
+
+После съёмки или импорта Scanner запускает ArbDR на устройстве. Модель находит лист на сложном фоне, оценивает форму и уточняет сетку выпрямления. Для плоских листов доступна коррекция перспективы. Если ArbDR не может построить надёжную сетку, приложение использует углы с подтверждёнными границами или сохраняет весь кадр. Если документ выходит за кадр, проверьте границы в редакторе. Старые PDF сохраняются без изменений.
+
+[Проверка обрезки и ограничения](docs/checks/arbdr.md) · [Обработка и лицензии](docs/architecture.md#arbdr)
+
 ## Поиск документов в версии 1.5
 
 Нажмите лупу в библиотеке и начните вводить название. На [отдельном экране поиска](docs/checks/search.png) сначала видны последние сохранённые документы. При вводе список обновляется, совпадения подсвечиваются. Поиск работает по названиям PDF без учёта регистра. Крестик очищает запрос, стрелка закрывает поиск. После просмотра PDF вы вернётесь к тому же месту в результатах.
@@ -51,6 +57,8 @@
 
 Для поиска границ встроены [веса DocQuadNet-256 из MakeACopy](engine/src/main/assets/docquad/) под лицензией Apache 2.0. В debug-сборке для сравнения также доступен [DocAligner](engine/src/debug/assets/docaligner/).
 
-Используется [UVDoc](https://igl.ethz.ch/projects/uvdoc/) от Floor Verhoeven, Tanguy Magne и Olga Sorkine-Hornung. В проект включены [экспорт ONNX с выходной сеткой](https://huggingface.co/fredcallagan/uvdoc-grid-onnx/tree/39c8284d324446cfbbba3fd0695c2b3358fefaca) и [лицензионные файлы](engine/src/main/assets/uvdoc/). Происхождение, контрольные суммы и формат данных приведены в [описании обработки](docs/architecture.md).
+Для выпрямления встроены [три модели ArbDR](engine/src/main/assets/arbdr/) под лицензией Apache 2.0.
+
+В APK сохранена [лицензия ONNX Runtime](engine/src/main/assets/LICENSE-ONNXRuntime).
 
 Для удаления теней используется [FSENet](https://github.com/CXH-Research/DocShadow-SD7K) с адаптацией [DocShadow ONNX](https://github.com/fabio-sim/DocShadow-ONNX-TensorRT). Обе [лицензии MIT](engine/src/main/assets/fsenet/) входят в APK.

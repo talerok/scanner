@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 fun interface DocumentDewarper {
-    fun detect(photo: Bitmap): Mesh?
+    fun detect(photo: PageFrame): Mesh?
 }
 
 private class MeshContour(private val mesh: Mesh) : Contour {
@@ -51,17 +51,9 @@ class ScanEngine(
             val matching = hint?.takeIf {
                 kotlin.math.abs(w.toFloat() / h / it.aspectRatio - 1f) < .04f
             }
-            val boundary = detector.detect(PageFrame(luma, pixels, w, h), matching?.quad)
-            val mesh =
-                try {
-                    model.detect(preview)?.let { PaperEdges(w, h, pixels).refine(it) }
-                } catch (e: Exception) {
-                    Log.w("Scanner", "UVDoc unavailable", e)
-                    null
-                } catch (e: LinkageError) {
-                    Log.w("Scanner", "Native runtime unavailable", e)
-                    null
-                }
+            val frame = PageFrame(luma, pixels, w, h)
+            val boundary = detector.detect(frame, matching?.quad)
+            val mesh = predict(frame)?.let { PaperEdges(w, h, pixels).refine(it) }
             val choice = CropSelection(luma, w, h).choose(boundary, mesh)
             // Preserve a separate curved alternative for manual review on flat pages.
             if (
@@ -75,6 +67,19 @@ class ScanEngine(
             preview.recycle()
         }
     }
+
+    private fun predict(frame: PageFrame): Mesh? =
+        try {
+            model.detect(frame)?.takeIf(Mesh::plausible)
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Scanner", "Dewarping unavailable", e)
+            null
+        } catch (e: LinkageError) {
+            Log.w("Scanner", "Native runtime unavailable", e)
+            null
+        }
 
     override fun original(source: File, grid: File) =
         CropSource(decode(source, 1600), GridCache.read(grid)?.let(::MeshContour))

@@ -23,12 +23,34 @@ fun Quad.perspective(): Mesh {
 }
 
 /** Nodes are inverse coordinates in the original, EXIF-oriented photo. */
-class Mesh(val columns: Int, val rows: Int, private val nodes: List<Point>) {
+class Mesh(val columns: Int, val rows: Int, internal val nodes: List<Point>) {
     init {
         require(columns in 2..128 && rows in 2..128 && nodes.size == columns * rows)
     }
 
     operator fun get(x: Int, y: Int) = nodes[y * columns + x]
+
+    internal fun map(transform: (Point) -> Point) = Mesh(columns, rows, nodes.map(transform))
+
+    /** Bilinear sampling in unit coordinates. Outside the grid, extrapolate the last cell. */
+    internal inline fun <T> interpolateAt(x: Float, y: Float, sample: (Float, Float) -> T): T {
+        val u = x * (columns - 1)
+        val v = y * (rows - 1)
+        val i = u.toInt().coerceIn(0, columns - 2)
+        val j = v.toInt().coerceIn(0, rows - 2)
+        val a = this[i, j]
+        val b = this[i + 1, j]
+        val c = this[i, j + 1]
+        val d = this[i + 1, j + 1]
+        val fx = u - i
+        val fy = v - j
+        return sample(
+            (a.x + (b.x - a.x) * fx) * (1 - fy) + (c.x + (d.x - c.x) * fx) * fy,
+            (a.y + (b.y - a.y) * fx) * (1 - fy) + (c.y + (d.y - c.y) * fx) * fy,
+        )
+    }
+
+    internal fun at(x: Float, y: Float) = interpolateAt(x, y, ::Point)
 
     val corners
         get() =
