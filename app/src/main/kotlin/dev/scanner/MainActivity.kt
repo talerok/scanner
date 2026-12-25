@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,7 +75,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Scanner(
+internal fun Scanner(
     editor: EditorViewModel,
     library: LibraryViewModel,
     pdf: (Document) -> File,
@@ -85,6 +86,7 @@ private fun Scanner(
     val edit by editor.state.collectAsStateWithLifecycle()
     val shelf by library.state.collectAsStateWithLifecycle()
     val nav = rememberSaveable(saver = Navigation.saver) { Navigation() }
+    val screens = rememberSaveableStateHolder()
     val ready = edit.ready && shelf.ready && !shelf.failed
     val busy = edit.busy ?: shelf.busy
     val camera = nav.current == Route.Camera
@@ -186,7 +188,13 @@ private fun Scanner(
         snack.showSnackbar(notification)
         if (edit.message != null) editor.clearMessage() else library.message(null)
     }
-    Box(Modifier.fillMaxSize().background(if (camera) Dark else Background).safeDrawingPadding()) {
+    val background =
+        when (nav.current) {
+            Route.Camera -> Dark
+            Route.Search -> Color.White
+            else -> Background
+        }
+    Box(Modifier.fillMaxSize().background(background).safeDrawingPadding()) {
         if (!ready) {
             if (shelf.failed || (!edit.ready && edit.busy == null)) {
                 Button(
@@ -228,21 +236,36 @@ private fun Scanner(
                             )
                         }
                 Route.Editor -> Editor(edit, editor::dispatch, openCamera, gallery, nav::back)
+                Route.Search ->
+                    screens.SaveableStateProvider("search") {
+                        SearchScreen(
+                            documents = shelf.documents,
+                            render = library::render,
+                            select = { nav.viewer(it.id) },
+                            back = {
+                                screens.removeState("search")
+                                nav.back()
+                            },
+                        )
+                    }
                 Route.Library ->
-                    Library(
-                        shelf.documents,
-                        library::render,
-                        edit.draft.pages.size,
-                        edit.preview,
-                        nav::editor,
-                        { editor.dispatch(dev.scanner.feature.editor.EditorAction.Discard) },
-                        openCamera,
-                        gallery,
-                        { nav.viewer(it.id) },
-                        share,
-                        download,
-                        library::delete,
-                    )
+                    screens.SaveableStateProvider("library") {
+                        Library(
+                            shelf.documents,
+                            library::render,
+                            edit.draft.pages.size,
+                            edit.preview,
+                            nav::editor,
+                            { editor.dispatch(dev.scanner.feature.editor.EditorAction.Discard) },
+                            openCamera,
+                            gallery,
+                            nav::search,
+                            { nav.viewer(it.id) },
+                            share,
+                            download,
+                            library::delete,
+                        )
+                    }
             }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         busy?.let { Busy(it) }

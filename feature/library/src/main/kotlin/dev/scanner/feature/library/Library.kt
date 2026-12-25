@@ -1,7 +1,6 @@
 package dev.scanner.feature.library
 
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -36,16 +35,15 @@ fun Library(
     discard: () -> Unit,
     camera: () -> Unit,
     gallery: () -> Unit,
+    search: () -> Unit,
     select: (Document) -> Unit,
     share: (Document) -> Unit,
     download: (Document) -> Unit,
     delete: (Document) -> Unit,
 ) {
     var list by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf<String?>(null) }
     var discardDialog by rememberSaveable { mutableStateOf(false) }
     var remove by remember { mutableStateOf<Document?>(null) }
-    BackHandler(query != null) { query = null }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -54,35 +52,19 @@ fun Library(
             Modifier.fillMaxWidth().heightIn(min = 68.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (query == null) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(36.dp))
-                Text(
-                    "Scanner",
-                    Modifier.weight(1f).padding(start = 10.dp),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                )
-                if (draftSize > 0)
-                    Action(R.drawable.ic_delete, stringResource(R.string.discard_draft)) {
-                        discardDialog = true
-                    }
-                if (documents.isNotEmpty())
-                    Action(R.drawable.ic_search, stringResource(R.string.search)) { query = "" }
-            } else {
-                OutlinedTextField(
-                    query.orEmpty(),
-                    { query = it },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.search_hint)) },
-                    shape = Shape,
-                    trailingIcon = {
-                        Action(R.drawable.ic_close, stringResource(R.string.search_close)) {
-                            query = null
-                        }
-                    },
-                )
-            }
+            Image(painterResource(R.drawable.logo), null, Modifier.size(36.dp))
+            Text(
+                "Scanner",
+                Modifier.weight(1f).padding(start = 10.dp),
+                fontWeight = FontWeight.Bold,
+                fontSize = 23.sp,
+            )
+            if (draftSize > 0)
+                Action(R.drawable.ic_delete, stringResource(R.string.discard_draft)) {
+                    discardDialog = true
+                }
+            if (documents.isNotEmpty())
+                Action(R.drawable.ic_search, stringResource(R.string.search), onClick = search)
         }
         if (draftSize > 0) {
             Surface(
@@ -142,32 +124,24 @@ fun Library(
                     list = !list
                 }
             }
-            val results = documents.filter {
-                it.name.contains(query.orEmpty().trim(), ignoreCase = true)
+            LazyVerticalGrid(
+                columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(146.dp),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(documents, key = { it.id.toString() }) { doc ->
+                    DocumentCard(
+                        doc,
+                        list,
+                        render,
+                        { select(doc) },
+                        { share(doc) },
+                        { download(doc) },
+                        { remove = doc },
+                    )
+                }
             }
-            if (results.isEmpty()) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.empty_results), color = Muted)
-                }
-            } else
-                LazyVerticalGrid(
-                    columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(146.dp),
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(results, key = { it.id.toString() }) { doc ->
-                        DocumentCard(
-                            doc,
-                            list,
-                            render,
-                            { select(doc) },
-                            { share(doc) },
-                            { download(doc) },
-                            { remove = doc },
-                        )
-                    }
-                }
         }
         Row(
             Modifier.fillMaxWidth().widthIn(max = 540.dp).padding(vertical = 14.dp),
@@ -249,7 +223,11 @@ private fun DocumentCard(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        stringResource(R.string.doc_info, date(doc.createdAt), doc.pageCount),
+                        stringResource(
+                            R.string.doc_info,
+                            documentDate(doc.createdAt),
+                            doc.pageCount,
+                        ),
                         color = Muted,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
@@ -287,7 +265,7 @@ private fun DocumentCard(
 }
 
 @Composable
-private fun date(time: Long): String {
+internal fun documentDate(time: Long): String {
     val day = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
     val now = LocalDate.now()
     return when (day) {

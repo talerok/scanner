@@ -36,7 +36,9 @@ fun PdfScreen(
             Action(R.drawable.ic_delete, stringResource(R.string.delete_pdf)) { removing = true }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Loading(doc.id to index, { render(doc, index, 2000) }) { ZoomPage(it) }
+            Loading(doc.id to index, { render(doc, index, 2000) }) { image ->
+                ZoomPage(image, index, doc.pageCount) { index = it }
+            }
         }
         Counter(index, doc.pageCount) { index = it }
         Row(

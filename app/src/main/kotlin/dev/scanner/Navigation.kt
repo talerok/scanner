@@ -8,6 +8,8 @@ import java.util.UUID
 sealed interface Route {
     data object Library : Route
 
+    data object Search : Route
+
     data object Editor : Route
 
     data object Camera : Route
@@ -35,8 +37,13 @@ class Navigation private constructor(initial: List<Route>) {
         stack = listOf(Route.Library, Route.Editor)
     }
 
+    fun search() {
+        stack = listOf(Route.Library, Route.Search)
+    }
+
     fun viewer(id: DocumentId) {
-        stack = listOf(Route.Library, Route.Viewer(id))
+        val parent = if (current == Route.Search) stack else listOf(Route.Library)
+        stack = parent + Route.Viewer(id)
     }
 
     companion object {
@@ -46,6 +53,7 @@ class Navigation private constructor(initial: List<Route>) {
                     nav.stack.map {
                         when (it) {
                             Route.Library -> "library"
+                            Route.Search -> "search"
                             Route.Editor -> "editor"
                             Route.Camera -> "camera"
                             is Route.Viewer -> it.id.toString()
@@ -57,6 +65,7 @@ class Navigation private constructor(initial: List<Route>) {
                         entries.map {
                             when (it) {
                                 "library" -> Route.Library
+                                "search" -> Route.Search
                                 "editor" -> Route.Editor
                                 "camera" -> Route.Camera
                                 else -> Route.Viewer(DocumentId(UUID.fromString(it)))

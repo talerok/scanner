@@ -45,6 +45,11 @@
     <string name="search">Поиск</string>
     <string name="search_hint">Поиск по названию</string>
     <string name="search_close">Закрыть поиск</string>
+    <string name="search_clear">Очистить запрос</string>
+    <string name="search_recent">Недавние документы</string>
+    <string name="search_results">Результаты</string>
+    <string name="search_count">Найдено %1$d</string>
+    <string name="search_suggestion">Попробуйте часть названия</string>
     <string name="documents">Документы</string>
     <string name="grid">Сетка</string>
     <string name="list">Список</string>

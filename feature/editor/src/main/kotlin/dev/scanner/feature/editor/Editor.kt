@@ -43,6 +43,7 @@ fun Editor(
 ) {
     val draft = state.draft
     val page = draft.current ?: return
+    val select: (Int) -> Unit = { onAction(EditorAction.Select(it)) }
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     val close = { panel = null }
     BackHandler { if (panel != null) close() else back() }
@@ -60,7 +61,8 @@ fun Editor(
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
-                state.preview != null -> ZoomPage(state.preview)
+                state.preview != null ->
+                    ZoomPage(state.preview, draft.index, draft.pages.size, select)
                 state.previewFailed -> Text(stringResource(R.string.preview_error))
                 else ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -76,7 +78,7 @@ fun Editor(
             }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Counter(draft.index, draft.pages.size) { i -> onAction(EditorAction.Select(i)) }
+            Counter(draft.index, draft.pages.size, select)
             if (draft.pages.size > 1)
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
                     Action(R.drawable.ic_list, stringResource(R.string.order)) {
