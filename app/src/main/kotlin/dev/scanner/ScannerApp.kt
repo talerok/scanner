@@ -36,11 +36,12 @@ internal fun removeObsoleteWeights(root: File) {
 
 class AppGraph(context: Context) {
     val detector = DocQuadNet(context)
+    val dewarper = ArbDr(context)
     private val scans =
         ScanStorage(
             context,
             context.filesDir,
-            ScanEngine(ArbDr(context), detector, FseNet(context)),
+            ScanEngine(dewarper, detector, FseNet(context)),
         )
     val pdf = scans::pdf
 

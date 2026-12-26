@@ -54,7 +54,14 @@ class ArbDrTest {
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
         bitmap.recycle()
         val frame = PageFrame(ByteArray(pixels.size), pixels, width, height)
-        val grid = requireNotNull(ArbDr(app).detect(frame))
+        val grid =
+            ArbDr(app).use { model ->
+                model.prepare()
+                val first = requireNotNull(model.detect(frame))
+                val repeated = requireNotNull(model.detect(frame))
+                assertTrue(first.corners.distanceTo(repeated.corners) < .001f)
+                first
+            }
         val expected =
             Quad(Point(.1f, .05625f), Point(.9f, .05625f), Point(.9f, .88958f), Point(.1f, .88958f))
         assertTrue(grid.plausible())

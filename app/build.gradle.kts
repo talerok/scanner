@@ -10,12 +10,12 @@ android {
         applicationId = "dev.scanner"
         minSdk = 29
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.6.1"
+        versionCode = 10
+        versionName = "1.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
-    androidResources { noCompress += listOf("onnx", "ort") }
+    androidResources { noCompress += listOf("onnx", "tflite") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

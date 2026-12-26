@@ -57,12 +57,12 @@ class ArbGeometryTest {
         val frame = PageFrame(ByteArray(4), pixels, 2, 2)
         val input = GridInput(frame, 3, 3)
         input.fill()
-        for (i in listOf(4, 13, 22)) assertEquals(.5f, input.rgb[i], .001f)
+        for (i in 12..14) assertEquals(.5f, input.rgb[i], .001f)
         input.fill(Mesh.sample(2, 2) { x, y -> Point(2 * x - 1, y) })
         assertEquals(0f, input.rgb[0], 0f)
-        assertEquals(1f, input.rgb[1], 0f)
-        assertEquals(1f, input.rgb[9 + 2], 0f)
-        assertEquals(1f, input.rgb[18 + 7], 0f)
+        assertEquals(1f, input.rgb[3], 0f)
+        assertEquals(1f, input.rgb[7], 0f)
+        assertEquals(1f, input.rgb[23], 0f)
     }
 
     @Test

@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                         secondaryContainer = Pale,
                     )
             ) {
-                Scanner(editor, library, graph.pdf, graph.detector)
+                Scanner(editor, library, graph.pdf, graph.detector, graph.dewarper::prepare)
             }
         }
     }
@@ -80,6 +80,7 @@ internal fun Scanner(
     library: LibraryViewModel,
     pdf: (Document) -> File,
     detector: PageDetector,
+    prepareCapture: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -90,6 +91,7 @@ internal fun Scanner(
     val ready = edit.ready && shelf.ready && !shelf.failed
     val busy = edit.busy ?: shelf.busy
     val camera = nav.current == Route.Camera
+    LaunchedEffect(camera) { if (camera) prepareCapture() }
     val window = LocalActivity.current?.window
     SideEffect {
         window?.let {
@@ -115,7 +117,10 @@ internal fun Scanner(
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     val picker =
         rememberLauncherForActivityResult(PickMultipleVisualMedia(20)) { pendingPhotos = it }
-    val gallery: () -> Unit = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val gallery: () -> Unit = {
+        prepareCapture()
+        picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    }
     val export =
         rememberLauncherForActivityResult(CreateDocument("application/pdf")) {
             pendingExport = it

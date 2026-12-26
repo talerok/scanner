@@ -38,15 +38,15 @@ class DocQuadCodecTest {
 
     @Test
     fun keepsRgbOrderAndBlackBarsInBothOrientations() {
+        val buffer = FloatArray(DocQuadCodec.INPUT_SIZE) { 1f }
         for (ratio in listOf(.5f, 2f)) {
             val frame = PageFrame(ByteArray(4), IntArray(4) { 0xffcc6633.toInt() }, 2, 2, ratio)
-            val rgb = DocQuadCodec(ratio).encode(frame)
-            val plane = 256 * 256
-            val start = if (ratio < 1) 64 else 64 * 256
+            val rgb = DocQuadCodec(ratio).encode(frame, buffer)
+            val start = 3 * (if (ratio < 1) 64 else 64 * 256)
             assertEquals(0f, rgb[start - 1], 0f)
             assertEquals(.8f, rgb[start], .001f)
-            assertEquals(.4f, rgb[plane + start], .001f)
-            assertEquals(.2f, rgb[2 * plane + start], .001f)
+            assertEquals(.4f, rgb[start + 1], .001f)
+            assertEquals(.2f, rgb[start + 2], .001f)
             assertEquals(0f, rgb.last(), 0f)
         }
     }

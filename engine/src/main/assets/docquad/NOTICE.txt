@@ -3,7 +3,11 @@ Apache License, Version 2.0. See LICENSE.
 Original file: app/src/main/assets/docquad/docquadnet256_trained_opset17.ort
 https://github.com/egdels/makeacopy/tree/01bebd394b9dd6f3a692f28aea7c0638085eb4da
 SHA-256: f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a
-Renamed to docquadnet256.ort without modifying the model.
+Converted by Scanner to LiteRT using tools/prepare_docquad.py.
+The graph uses NHWC input, FP32 weights and planar corner heatmaps.
+Converted model (SHA-256)
+17f002f87d742d8e51a2f9c33d3b99ae2ce3b18eb7dbf4bcdb9c298563402150  docquadnet256.tflite
+
 The following is the original MakeACopy notice. Scanner only bundles the DocQuadNet model from that project.
 
 NOTICE

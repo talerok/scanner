@@ -10,7 +10,6 @@ class GridInput(source: PageFrame, private val cols: Int, private val rows: Int)
     private val height = source.height
     private val pixels = source.argb
     val rgb = FloatArray(3 * cols * rows)
-    private val plane = cols * rows
 
     init {
         require(cols >= 2 && rows >= 2)
@@ -57,8 +56,8 @@ class GridInput(source: PageFrame, private val cols: Int, private val rows: Int)
             val bottom = (c ushr shift and 255) * (1 - dx) + (d ushr shift and 255) * dx
             return (top * (1 - dy) + bottom * dy) / 255f
         }
-        rgb[index] = channel(16)
-        rgb[index + plane] = channel(8)
-        rgb[index + 2 * plane] = channel(0)
+        rgb[index * 3] = channel(16)
+        rgb[index * 3 + 1] = channel(8)
+        rgb[index * 3 + 2] = channel(0)
     }
 }

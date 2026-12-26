@@ -11,16 +11,17 @@ class DocQuadCodec(aspectRatio: Float) {
     private val left = (SIDE - width) / 2
     private val top = (SIDE - height) / 2
 
-    fun encode(frame: PageFrame): FloatArray {
-        val input = FloatArray(3 * PLANE)
+    fun encode(frame: PageFrame, input: FloatArray = FloatArray(INPUT_SIZE)): FloatArray {
+        require(input.size == INPUT_SIZE)
+        input.fill(0f)
         for (y in 0 until height) {
             val row = (2 * y + 1) * frame.height / (2 * height) * frame.width
             for (x in 0 until width) {
                 val color = frame.argb[row + (2 * x + 1) * frame.width / (2 * width)]
-                val i = (top + y) * SIDE + left + x
+                val i = 3 * ((top + y) * SIDE + left + x)
                 input[i] = (color ushr 16 and 255) / 255f
-                input[i + PLANE] = (color ushr 8 and 255) / 255f
-                input[i + 2 * PLANE] = (color and 255) / 255f
+                input[i + 1] = (color ushr 8 and 255) / 255f
+                input[i + 2] = (color and 255) / 255f
             }
         }
         return input
@@ -98,7 +99,7 @@ class DocQuadCodec(aspectRatio: Float) {
         const val SIDE = 256
         const val MAP = 64
         private const val STRIDE = SIDE / MAP
-        private const val PLANE = SIDE * SIDE
+        const val INPUT_SIZE = 3 * SIDE * SIDE
         private const val CELLS = MAP * MAP
     }
 }

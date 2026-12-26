@@ -7,4 +7,6 @@ dependencies {
     api(project(":imaging"))
     implementation(project(":api"))
     implementation(libs.onnx)
+    implementation(libs.litert.core)
+    implementation(libs.litert.gpu)
 }

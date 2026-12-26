@@ -4,9 +4,9 @@ Nanning Zheng, Caigui Jiang. Apache License 2.0 (see LICENSE).
 https://github.com/chaoyunwang/ArbDR
 https://doi.org/10.1109/TMM.2026.3689432
 
-Original FP32 inference weights, unchanged:
+Upstream FP32 models used for conversion:
 https://huggingface.co/Chao-Yun/ArbDR/tree/7dea00e09849d6c7e91c9e525c9e79b8319d7fdc/onnx
-Scanner implements the fast CPU pipeline from deploy/infer_onnx.py and
+Scanner implements the fast pipeline from deploy/infer_onnx.py and
 deploy/geometry_np.py in Kotlin with normalized [0,1] coordinates,
 one refinement pass and validation before rendering.
 
@@ -14,3 +14,10 @@ SHA-256
 1554c78b77d255fa2e1f2906b295f92fc4d98667ea927240ca143730398721ec  arbdr_cnet.onnx
 dfcec19e898859628c2eaea59cc6b4d8854f5038ee599a78de869851c2103cdd  arbdr_fnet.onnx
 9f18453c365465f45572d9506d551d1c5bedc0ff33731e8d0693be59ac647e18  arbdr_lnet.onnx
+
+Modified by Scanner for LiteRT using tools/prepare_arbdr.py.
+Inputs and outputs use NHWC. Convolution kernels use FP16 storage.
+Converted models (SHA-256)
+db85eafb5a392dcd7332efe1264f9c71661fda1aabe795033431cd5e71281096  arbdr_cnet.tflite
+9671e8fecf6daa84a74d268594785476bd16e1d3521e6b238321dbd2764862b3  arbdr_fnet.tflite
+66bb87921a15b3630b514db981512c07aacc795c6c0be1928d5354c4b2394e7b  arbdr_lnet.tflite

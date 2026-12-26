@@ -51,7 +51,7 @@ class LibrarySearchTest {
             )
         compose.setContent {
             MaterialTheme {
-                Scanner(editor, library, { error("Unexpected share") }) { _, _ -> null }
+                Scanner(editor, library, { error("Unexpected share") }, { _, _ -> null })
             }
         }
         compose.onNodeWithContentDescription("Поиск").performClick()

@@ -10,12 +10,15 @@ import dev.scanner.engine.DocAligner
 import dev.scanner.engine.DocQuadNet
 import dev.scanner.feature.capture.FrameInspector
 import dev.scanner.feature.capture.Guidance
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 
 class BoundaryPipelineTest {
     private val detector = DocQuadNet(InstrumentationRegistry.getInstrumentation().targetContext)
     private val side = FrameInspector.SIDE
+
+    @After fun closeDetector() = detector.close()
 
     private fun gray(pixels: ByteArray) =
         PageFrame(
